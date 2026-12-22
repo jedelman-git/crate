@@ -1,7 +1,5 @@
-First version of Crate.
+Your existing playlists.
 
-- Finds the music on your phone by itself and sorts it into songs, albums, artists, genres and folders
-- Playlists, favorites, and automatic lists such as Recently added and Most played
-- Shuffle, repeat, playback speed, sleep timer, and an editable Up next list
-- Plays in the background with lock-screen, headset and Bluetooth controls
-- Ask Claude for changes and install updates from the My app tab
+- Playlists that other music apps saved on your phone come in by themselves
+- New: Playlists > Bring in playlists searches every folder for playlist files, or lets you pick them
+- An imported playlist keeps up with the original until you change it in Crate

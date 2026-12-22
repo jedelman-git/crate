@@ -115,7 +115,8 @@
     return {
       v: 1,
       playlists: (Array.isArray(u.playlists) ? u.playlists : []).filter(p => p && typeof p.name === 'string')
-        .map((p, i) => ({ id: Number.isSafeInteger(p.id) ? p.id : i + 1, name: p.name, ids: ids(p.ids) })),
+        .map((p, i) => ({ id: Number.isSafeInteger(p.id) ? p.id : i + 1, name: p.name, ids: ids(p.ids), src: typeof p.src === 'string' ? p.src : '', mine: !!p.mine || !p.src, missed: Number(p.missed) || 0 })),
+      skipLists: strings(u.skipLists), // imported playlists the user deleted
       favs: [...new Set(ids(u.favs))],
       edits, refs,
       hiddenFolders: strings(u.hiddenFolders),
@@ -169,6 +170,100 @@
     return changed;
   }
 
+  /* The song paths written in a playlist file, with the "Artist - Title" hint where there is one. */
+  function readPlaylistFile(text) {
+    text = text.replace(/^\ufeff/, '');
+    const unXml = s => s.replace(/&(amp|lt|gt|quot|apos|#\d+|#x[\da-f]+);/gi, (m, e) => {
+      const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()];
+      if (named) return named;
+      const code = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    });
+    const out = [];
+    if (/<(smil|playlist)[\s>]/i.test(text)) {
+      for (const m of text.matchAll(/<media[^>]*\ssrc=(["'])(.*?)\1|<location>([\s\S]*?)<\/location>/gi)) out.push({ path: unXml((m[2] || m[3] || '').trim()), hint: '' });
+    } else if (/^\s*\[playlist\]/i.test(text)) {
+      for (const m of text.matchAll(/^\s*File\d+\s*=\s*(.+)$/gim)) out.push({ path: m[1].trim(), hint: '' });
+    } else {
+      let hint = '';
+      for (const line of text.split(/\r\n|\r|\n/).map(l => l.trim())) {
+        if (/^#EXTINF/i.test(line)) hint = line.slice(line.indexOf(',') + 1).trim();
+        else if (line && line[0] !== '#') { out.push({ path: line, hint }); hint = ''; }
+      }
+    }
+    return out.filter(e => e.path && !/^https?:/i.test(e.path));
+  }
+
+  /* Finds the song a playlist line means, even when the file was written for another folder or phone. */
+  function songFinder(raws) {
+    const byPath = new Map(), byFile = new Map(), byName = new Map();
+    const push = (m, k, r) => { const a = m.get(k); if (a) a.push(r); else m.set(k, [r]); };
+    const fold = s => s.normalize('NFC').toLowerCase();
+    const file = p => p.slice(p.lastIndexOf('/') + 1);
+    for (const r of raws) {
+      const p = fold(r.path || '');
+      byPath.set(p, r.id); push(byFile, file(p), { id: r.id, parts: p.split('/').reverse() });
+      push(byName, fold(r.artist + ' - ' + r.title), r.id);
+    }
+    const tidy = (p, folder) => {
+      p = p.replace(/^file:\/\/(localhost)?/i, '').replace(/\\/g, '/');
+      if (!/^(\/|[a-z]:)/i.test(p)) p = folder + '/' + p;
+      const out = [];
+      for (const part of p.split('/')) if (part === '..') out.pop(); else if (part !== '.') out.push(part);
+      return fold(out.join('/'));
+    };
+    const at = p => {
+      if (byPath.has(p)) return byPath.get(p);
+      const same = byFile.get(file(p));
+      if (!same) return 0;
+      // Several files share the name: take the one whose folders agree most.
+      const want = p.split('/').reverse();
+      const score = c => { let n = 0; while (n < want.length && want[n] === c.parts[n]) n++; return n; };
+      const best = same.map(c => [score(c), c.id]).sort((a, b) => b[0] - a[0]);
+      return best.length > 1 && best[0][0] === best[1][0] && best[0][0] < 2 ? 0 : best[0][1];
+    };
+    return (entry, folder) => {
+      let id = at(tidy(entry.path, folder));
+      if (!id && entry.path.includes('%')) { try { id = at(tidy(decodeURIComponent(entry.path), folder)); } catch (e) { /* a real percent sign */ } }
+      if (!id && entry.hint) { const named = byName.get(fold(entry.hint)); if (named) id = named[0]; }
+      return id;
+    };
+  }
+
+  /*
+   * Copies playlists found on the phone into Crate. A copy keeps following the original until the user
+   * changes it in Crate (mine), and one the user deleted stays deleted (skipLists).
+   */
+  function importLists(user, raws, found) {
+    const result = { added: 0, updated: 0, unmatched: 0 };
+    if (!raws.length) return result;
+    const have = new Set(raws.map(r => r.id)), find = songFinder(raws), best = new Map();
+    for (const f of found) {
+      const direct = f.ids.filter(id => have.has(id)), entries = f.text ? readPlaylistFile(f.text) : [];
+      const folder = folderOf(f.path || '');
+      const read = entries.map(e => find(e, folder)).filter(Boolean);
+      const ids = [...new Set(read.length > direct.length ? read : direct)];
+      const size = Math.max(f.ids.length, entries.length);
+      const missed = Math.max(0, size - (read.length > direct.length ? read : direct).length);
+      const old = best.get(f.key);
+      if (!old || ids.length > old.ids.length) best.set(f.key, { key: f.key, name: (f.name || nameOf(f.path || '') || 'Playlist').trim(), ids, missed, size });
+    }
+    let next = Math.max(0, ...user.playlists.map(p => p.id));
+    for (const f of best.values()) {
+      if (user.skipLists.includes(f.key)) continue;
+      if (!f.ids.length) { if (f.size) result.unmatched++; continue; }
+      const same = f.ids.join();
+      const old = user.playlists.find(p => p.src === f.key);
+      if (old) {
+        if (!old.mine && old.ids.join() !== same) { old.ids = f.ids; old.missed = f.missed; result.updated++; }
+      } else if (!user.playlists.some(p => p.name.toLowerCase() === f.name.toLowerCase() && p.ids.join() === same)) {
+        user.playlists.push({ id: ++next, name: f.name, ids: f.ids, src: f.key, mine: false, missed: f.missed });
+        result.added++;
+      }
+    }
+    return result;
+  }
+
   function smartLists(songs, stats, favs) {
     const plays = id => (stats[id] || [0, 0])[0], last = id => (stats[id] || [0, 0])[1];
     const fav = new Set(favs);
@@ -216,6 +311,6 @@
     return lines.join('\n');
   }
 
-  const api = { cleanSong, fromFileName, buildSongs, sorts, group, search, normalizeUser, reconcile, smartLists, moved, time, total, count, letter, escapeHtml, requestText, folderOf };
+  const api = { cleanSong, fromFileName, buildSongs, sorts, group, search, normalizeUser, reconcile, readPlaylistFile, importLists, smartLists, moved, time, total, count, letter, escapeHtml, requestText, folderOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

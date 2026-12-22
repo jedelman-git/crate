@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -52,6 +53,8 @@ class MainActivity : ComponentActivity() {
     private var controller: ListenableFuture<MediaController>? = null
     private val waiting = ArrayList<(PlaybackService) -> Unit>()
     private var pageReady = false
+    private val searcher = Executors.newSingleThreadExecutor()
+    private var searched = false                      // files searched since the app opened
 
     private val askPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (!MusicLibrary.allowed(this) && !shouldShowRequestPermissionRationale(MusicLibrary.permission)) {
@@ -74,6 +77,18 @@ class MainActivity : ComponentActivity() {
                 val text = contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: ""
                 emit("imported", JSONObject(text).toString())
             } catch (e: Exception) { toast("That file isn't a Crate backup") }
+        }
+    }
+    private val pickPlaylists = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) worker.execute {
+            val lists = JSONArray()
+            for (uri in uris) try {
+                val file = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Playlist"
+                val text = contentResolver.openInputStream(uri)?.use { PlaylistFinder.read(it) } ?: ""
+                lists.put(PlaylistFinder.fileJson("picked:$file", "", file.substringBeforeLast('.'), text))
+            } catch (e: Exception) { toast("Couldn't open one of those files") }
+            emit("playlists", JSONObject().put("from", "picked").put("lists", lists).toString())
         }
     }
     private val rescan = Runnable { sendLibrary() }
@@ -129,6 +144,7 @@ class MainActivity : ComponentActivity() {
         if (pageReady) {
             PlaybackService.instance?.sendAll()
             sendLibrary() // catches a permission changed in Settings
+            if (!searched) searchFiles()
         }
     }
 
@@ -139,6 +155,7 @@ class MainActivity : ComponentActivity() {
         controller?.let { MediaController.releaseFuture(it) }
         updater.close()
         worker.shutdown()
+        searcher.shutdown()
         root.removeView(web)
         web.destroy()
         super.onDestroy()
@@ -177,6 +194,29 @@ class MainActivity : ComponentActivity() {
                 return@execute
             }
             emit("library", JSONObject().put("allowed", allowed).put("songs", songs).toString())
+            if (allowed) emit("playlists", JSONObject().put("from", "shared").put("lists", PlaylistFinder.shared(this)).toString())
+        }
+    }
+
+    /** Only does anything once the user has turned on access to all files. */
+    private fun searchFiles() {
+        if (searcher.isShutdown || !MusicLibrary.allowed(this) || !PlaylistFinder.canSearchFiles(this)) return
+        searched = true
+        searcher.execute {
+            try {
+                emit("playlists", JSONObject().put("from", "files").put("lists", PlaylistFinder.searchFiles(this)).toString())
+            } catch (e: Exception) { toast("The file search stopped early: ${e.message}") }
+        }
+    }
+
+    private fun openFileAccess() {
+        if (PlaylistFinder.canSearchFiles(this)) { searchFiles(); return }
+        if (Build.VERSION.SDK_INT < 30) return
+        searched = false // search as soon as the user comes back with it turned on
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (e: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
         }
     }
 
@@ -201,6 +241,7 @@ class MainActivity : ComponentActivity() {
                 sendAppInfo()
                 emit("user", (Store.readJson(Store.USER) ?: JSONObject()).toString())
                 sendLibrary()
+                searchFiles()
                 PlaybackService.instance?.sendAll()
             }
             "allowMusic" -> {
@@ -213,7 +254,9 @@ class MainActivity : ComponentActivity() {
             "openSettings" -> startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
             )
-            "rescan" -> sendLibrary()
+            "rescan" -> { sendLibrary(); searchFiles() }
+            "searchFiles" -> openFileAccess()
+            "pickPlaylists" -> pickPlaylists.launch(arrayOf("*/*"))
             "save" -> Store.write(Store.USER, a.toString())
             "export" -> exportFile.launch("crate-backup.json")
             "import" -> importFile.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))

@@ -8,6 +8,7 @@
   const call = (name, data) => window.Native && window.Native.call(name, JSON.stringify(data || {}));
 
   // ---------- State ----------
+  let phoneLists = { shared: [], files: [], picked: [] }, search = { asked: false };
   let raws = [], songs = [], byId = new Map(), stats = {};
   let user = L.normalizeUser(null), userLoaded = false;
   let app = { version: '', repo: '', phone: '', night: matchMedia('(prefers-color-scheme: dark)').matches, problem: '' };
@@ -239,6 +240,7 @@
     const row = (act, id, name, items) => '<div class="row"><button class="open" data-act="' + act + '" data-id="' + id + '">' + sleeve(items[0]) + words(name, L.count(items.length, 'song')) + '</button>' + (act === 'playlist' ? btn('playlistMenu', 'more', 'Options for ' + name, '', ' data-id="' + id + '"') : '') + '</div>';
     page.innerHTML = '<div class="top"><h1>Playlists</h1>' + btn('newPlaylist', 'plus', 'New playlist') + '</div>' +
       (user.playlists.length ? user.playlists.map(p => row('playlist', p.id, p.name, pick(p.ids))).join('') : '<div class="pills">' + pill('newPlaylist', 'plus', 'Make your first playlist', 'main') + '</div>') +
+      '<button class="item" data-act="bringIn">' + icon('search') + '<span>Bring in playlists<small>Find the ones already on this phone</small></span></button>' +
       '<div class="section">Made for you, updated as you listen</div>' + smart.map(s => row('smart', s.id, s.name, s.songs)).join('');
   }
 
@@ -254,7 +256,7 @@
     if (!pl) { stacks[tab].pop(); render(); return; }
     const items = pick(pl.ids), lost = pl.ids.length - items.length;
     page.innerHTML = subTop(pl.name, btn('playlistMenu', 'more', 'Options', '', ' data-id="' + pl.id + '"')) +
-      (items.length ? playPills(pill('addSongs', 'plus', 'Add')) + '<div class="bar"><span>' + L.count(items.length, 'song') + ', ' + L.total(items) + (lost ? '. ' + L.count(lost, 'song') + ' not on this phone right now' : '') + '</span></div><div class="list"></div>'
+      (items.length ? playPills(pill('addSongs', 'plus', 'Add')) + '<div class="bar"><span>' + L.count(items.length, 'song') + ', ' + L.total(items) + (lost ? '. ' + L.count(lost, 'song') + ' not on this phone right now' : '') + (pl.missed && !pl.mine ? '. ' + L.count(pl.missed, 'song') + ' in the original had no matching file' : '') + '</span></div><div class="list"></div>'
         : '<div class="empty"><h2>This playlist is empty</h2><p>Pick as many songs as you like in one go.</p>' + pill('addSongs', 'plus', 'Add songs', 'main') + '</div>');
     if (items.length) songList(items, '<span class="icon grip" data-grip="playlist" aria-hidden="true">' + icon('grip') + '</span>');
   }
@@ -294,7 +296,7 @@
       setting('accent', 'Color', { marigold: 'Marigold', coral: 'Coral', teal: 'Teal', sky: 'Sky' }[s.accent]) +
       setting('minSec', 'Hide short clips', s.minSec ? 'Under ' + s.minSec + ' seconds' : 'Off') +
       setting('hidden', 'Hidden folders', user.hiddenFolders.length ? L.count(user.hiddenFolders.length, 'folder') : 'None') +
-      '<div class="section">Your music and playlists</div>' +
+      '<div class="section">Your music and playlists</div>' + setting('bringIn', 'Bring in playlists', 'Find the ones already on this phone') +
       setting('rescan', 'Look for new music', 'Happens by itself too') +
       setting('export', 'Back up playlists', 'Saves playlists, favorites and edits to a file') +
       setting('import', 'Restore a backup', 'Replaces what is here now') +
@@ -389,14 +391,14 @@
 
   function newPlaylist(ids, after) {
     form('New playlist', [['Name', '']], 'Create', name => {
-      const p = { id: Math.max(0, ...user.playlists.map(x => x.id)) + 1, name: name || 'My playlist', ids: ids || [] };
+      const p = { id: Math.max(0, ...user.playlists.map(x => x.id)) + 1, name: name || 'My playlist', ids: ids || [], src: '', mine: true, missed: 0 };
       user.playlists.push(p); save();
       if (after) after(p); else { toast('Saved to ' + p.name); render(true); }
     });
   }
   function addTo(p, ids) {
     const fresh = ids.filter(id => !p.ids.includes(id));
-    p.ids.push(...fresh); save(); render(true);
+    p.ids.push(...fresh); if (fresh.length) p.mine = true; save(); render(true);
     toast(fresh.length ? 'Added ' + L.count(fresh.length, 'song') + ' to ' + p.name : 'Already in ' + p.name);
   }
   const choosePlaylist = ids => menu('Add to playlist', [['plus', 'New playlist', () => newPlaylist(ids)], ...user.playlists.map(p => ['lists', p.name, () => addTo(p, ids)])]);
@@ -415,7 +417,7 @@
       ['edit', 'Edit details', () => editSong(s)],
       pl && ['trash', 'Remove from this playlist', () => {
         const drop = pick(pl.ids)[index]; if (!drop) return;
-        pl.ids.splice(pl.ids.indexOf(drop.id), 1); save(); render(true);
+        pl.ids.splice(pl.ids.indexOf(drop.id), 1); pl.mine = true; save(); render(true);
       }, { danger: true }]
     ], [s.artist || 'Unknown artist', s.album, L.time(s.dur)].filter(Boolean).join(' · '));
   }
@@ -474,7 +476,7 @@
       menu(p.name, [
         items.length && ['play', 'Play', () => playSongs(items, 0)], items.length && ['queue', 'Add to queue', () => queueSongs(items, false)],
         ['edit', 'Rename', () => form('Rename playlist', [['Name', p.name]], 'Rename', n => { if (n) p.name = n; save(); render(true); })],
-        ['trash', 'Delete playlist', () => confirmSheet('Delete ' + p.name + '?', 'The songs stay on your phone.', 'Delete playlist', () => { user.playlists = user.playlists.filter(x => x !== p); stacks.playlists = []; save(); render(); }), { danger: true }]
+        ['trash', 'Delete playlist', () => confirmSheet('Delete ' + p.name + '?', 'The songs stay on your phone.', 'Delete playlist', () => { user.playlists = user.playlists.filter(x => x !== p); if (p.src) user.skipLists.push(p.src); stacks.playlists = []; save(); render(); }), { danger: true }]
       ]);
     },
     addSongs() { const p = playlist(stacks.playlists[0].key); stacks.playlists.push({ type: 'pick', key: p.id, name: p.name, query: '', chosen: new Set() }); render(); },
@@ -501,6 +503,13 @@
     saveQueue() { newPlaylist([...new Set(queue)]); },
 
     allow() { call('allowMusic'); }, openSettings() { call('openSettings'); },
+    bringIn() {
+      const n = user.playlists.filter(p => p.src).length;
+      menu('Bring in playlists', [
+        ['search', 'Search all my folders', () => { search.asked = true; user.skipLists = []; save(); call('searchFiles'); toast('Searching. This can take a minute.'); }],
+        ['folder', 'Choose playlist files myself', () => { user.skipLists = user.skipLists.filter(k => !k.startsWith('picked:')); call('pickPlaylists'); }]
+      ], (n ? L.count(n, 'playlist') + ' brought in so far. ' : '') + 'Searching needs "All files access". Android opens that setting: turn it on for Crate, then come back. Crate only reads. Streaming apps such as Spotify and YouTube Music lock their playlists away, so those can\'t be found.');
+    },
     rescan() { call('rescan'); toast('Looking for music…'); }, export() { call('export'); }, import() { call('import'); },
     theme() { choice('Appearance', [['auto', 'Match my phone'], ['light', 'Light'], ['dark', 'Dark']], user.settings.theme, setSetting('theme')); },
     accent() { choice('Color', [['marigold', 'Marigold'], ['coral', 'Coral'], ['teal', 'Teal'], ['sky', 'Sky']], user.settings.accent, setSetting('accent')); },
@@ -531,7 +540,7 @@
     else drag(e, list, (from, to) => {
       const p = playlist(stacks[tab][stacks[tab].length - 1].key);
       const lost = p.ids.filter(id => !byId.get(id)); // keep songs that are missing right now
-      p.ids = [...L.moved(list.items.map(s => s.id), from, to), ...lost]; save(); render(true);
+      p.ids = [...L.moved(list.items.map(s => s.id), from, to), ...lost]; p.mine = true; save(); render(true);
     });
   });
   document.addEventListener('input', e => {
@@ -562,7 +571,17 @@
     library(d) {
       allowed = d.allowed; raws = d.songs; if (allowed) blocked = false;
       if (userLoaded && L.reconcile(user, raws)) call('save', user);
+      bringInLists();
       rebuild();
+    },
+    playlists(d) {
+      phoneLists[d.from] = d.lists;
+      const r = bringInLists(), asked = d.from === 'picked' || (d.from === 'files' && search.asked);
+      if (r && (r.added || r.updated)) rebuild();
+      if (!r) return;
+      if (r.added) toast('Brought in ' + L.count(r.added, 'playlist'));
+      else if (asked) toast(r.updated ? 'Updated ' + L.count(r.updated, 'playlist') : r.unmatched ? 'Found ' + L.count(r.unmatched, 'playlist') + ', but none of the songs match files here' : 'No new playlists found');
+      if (d.from === 'files') search.asked = false;
     },
     blocked() { blocked = true; render(); },
     stats(d) { stats = d; if (tab === 'playlists' && !stacks.playlists.length) render(true); },
@@ -577,6 +596,12 @@
     imported(d) { confirmRestore(L.normalizeUser(d)); },
     toast(d) { toast(d.text); }
   };
+  function bringInLists() {
+    if (!userLoaded || !raws.length) return null;
+    const r = L.importLists(user, raws, [...phoneLists.shared, ...phoneLists.files, ...phoneLists.picked]);
+    if (r.added || r.updated) save();
+    return r;
+  }
   function confirmRestore(u) {
     menu('Restore this backup?', [['check', 'Replace what is here', () => { user = u; save(); look(); rebuild(); toast('Backup restored'); }], ['close', 'Cancel', () => {}]], L.count(u.playlists.length, 'playlist') + ' and ' + L.count(u.favs.length, 'favorite') + '.');
   }

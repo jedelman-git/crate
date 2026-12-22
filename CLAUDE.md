@@ -26,6 +26,8 @@ Edits to other `.md` files alone do not trigger a build.
 - `app/src/main/java/app/crate/player/`:
   - `MainActivity.kt`: shows the screens in a WebView and handles their requests in `handle()`.
   - `PlaybackService.kt`: owns the Media3 player, queue, sleep timer, play counts.
+  - `PlaylistFinder.kt`: reads other apps' playlists (Android's shared list, playlist files). Matching them to
+    songs is `importLists()` in `logic.js`. Imported lists have `src`; set `mine = true` on any user edit.
   - `MusicLibrary.kt` (MediaStore scan, cover art), `Updater.kt` (GitHub releases), `Store.kt` (files), `QueueLogic.kt` (tested).
 
 Screens call `Native.call(name, json)`; Kotlin answers with `window.onNative(event, data)`. A new phone

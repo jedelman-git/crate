@@ -18,7 +18,7 @@
   setInterval(() => { if (s.playing && here() >= dur()) { if (s.repeat === 1) go(at); else if (at + 1 < q.length) go(at + 1); else if (s.repeat) go(0); else { mark(dur()); s.playing = false; state(); } } }, 400);
   const demo = { playlists: [{ id: 1, name: 'Saturday garage', ids: [109, 110, 113, 124, 111] }, { id: 2, name: 'Slow mornings', ids: [105, 101, 128, 104] }], favs: [105, 113, 118] };
   const h = {
-    ready() { send('app', { version: 'preview', repo: 'you/crate', phone: 'Preview', night: matchMedia('(prefers-color-scheme: dark)').matches, problem: '' }); send('user', demo); send('library', { allowed: true, songs }); send('stats', { 105: [9, 3], 113: [6, 5], 101: [4, 9], 120: [2, 7] }); q = [105, 106, 107, 108, 113, 101]; orig = q; mark(62000); both(); },
+    ready() { send('app', { version: 'preview', repo: 'you/crate', phone: 'Preview', night: matchMedia('(prefers-color-scheme: dark)').matches, problem: '' }); send('user', demo); send('library', { allowed: true, songs }); send('playlists', { from: 'shared', lists: [{ key: '/p/Gym.m3u', path: '/p/Gym.m3u', name: 'Gym', ids: [109, 112, 114], text: '' }] }); send('stats', { 105: [9, 3], 113: [6, 5], 101: [4, 9], 120: [2, 7] }); q = [105, 106, 107, 108, 113, 101]; orig = q; mark(62000); both(); },
     play(d) { q = d.songs.map(x => x.id); orig = q; s.shuffle = d.shuffle; if (d.shuffle) { q = mix(q); at = 0; } else at = Math.max(0, d.index); mark(0); s.playing = true; both(); },
     add(d) { const n = d.songs.map(x => x.id); q = d.next ? [...q.slice(0, at + 1), ...n, ...q.slice(at + 1)] : [...q, ...n]; both(); },
     toggle() { mark(here()); s.playing = !s.playing && q.length > 0; t0 = Date.now(); state(); }, next() { go((at + 1) % q.length); }, previous() { here() > 3000 ? go(at) : go(Math.max(0, at - 1)); },
@@ -28,6 +28,8 @@
     removeAt(d) { q.splice(d.index, 1); if (d.index < at) at--; else if (d.index === at) mark(0); at = Math.min(at, Math.max(0, q.length - 1)); both(); },
     move(d) { const c = q[at]; q.splice(d.to, 0, q.splice(d.from, 1)[0]); at = q.indexOf(c); both(); },
     sleep(d) { s.sleepLeft = Math.max(0, d.minutes) * 60000; s.sleepEnd = d.minutes < 0; state(); },
+    searchFiles() { send('playlists', { from: 'files', lists: [{ key: '/storage/emulated/0/Music/Road trip.m3u', path: '/storage/emulated/0/Music/Road trip.m3u', name: 'Road trip', ids: [], text: '#EXTM3U\nLow Water/Pier Nine.mp3\nEngine Room/Loose Wires.mp3\ngone.mp3' }] }); },
+    pickPlaylists() { send('toast', { text: 'On your phone, this opens your files' }); },
     rescan() { send('library', { allowed: true, songs }); },
     checkUpdate() { send('update', { state: 'current', text: '', version: '' }); },
     askClaude(d) { window.lastAsk = d.text; send('toast', { text: 'On your phone, this opens Claude with your request' }); },

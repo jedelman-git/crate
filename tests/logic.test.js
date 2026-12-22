@@ -79,3 +79,44 @@ test('times and requests', () => {
   assert.equal(L.time(65000), '1:05');
   assert.match(L.requestText('Add lyrics', { repo: 'me/crate', version: '1', phone: 'P' }), /Add lyrics[\s\S]*github.com\/me\/crate[\s\S]*CLAUDE.md/);
 });
+
+const list = (key, o) => ({ key, path: key, name: key.replace(/^.*\/|\.\w+$/g, ''), ids: [], text: '', ...o });
+
+test('reads every common playlist format', () => {
+  const paths = t => L.readPlaylistFile(t).map(e => e.path);
+  assert.deepEqual(paths('\ufeff#EXTM3U\r\n#EXTINF:12,A - T1\r\nT1.mp3\r\n\r\nhttp://radio/x\r\n'), ['T1.mp3']);
+  assert.deepEqual(paths('[playlist]\nFile1=/m/a.mp3\nTitle1=x\nFile2=b.mp3'), ['/m/a.mp3', 'b.mp3']);
+  assert.deepEqual(paths('<?wpl?><smil><body><seq><media src="..\\A &amp; B.mp3" tid="1"/></seq></body></smil>'), ['..\\A & B.mp3']);
+  assert.deepEqual(paths('<playlist version="1"><trackList><track><location>file:///m/T%201.mp3</location></track></trackList></playlist>'), ['file:///m/T%201.mp3']);
+});
+
+test('matches playlist lines from other folders, computers and by name', () => {
+  const raws = [raw(1), raw(2, { path: '/sd/Al/Song é.mp3' }), raw(3, { path: '/x/Rock/01.mp3' }), raw(4, { path: '/x/Jazz/01.mp3' }), raw(5, { path: '/m/100% Real.mp3' })];
+  const u = user();
+  const r = L.importLists(u, raws, [list('/m/Mix.m3u', { text: ['t1.MP3', 'C:\\Music\\Al\\Song e\u0301.mp3', '../y/Jazz/01.mp3', 'file:///m/100%25%20Real.mp3', '01.mp3', 'gone.mp3', '#EXTINF:1,A - T3', 'other name.mp3'].join('\n') })]);
+  assert.deepEqual(u.playlists[0].ids, [1, 2, 4, 5, 3]);
+  assert.equal(u.playlists[0].missed, 2);
+  assert.equal(r.added, 1);
+});
+
+test('imported playlists follow the original until edited, and stay deleted', () => {
+  const raws = [raw(1), raw(2), raw(3)], u = user();
+  L.importLists(u, raws, [list('/p/G.m3u', { ids: [1, 2] })]);
+  assert.equal(L.importLists(u, raws, [list('/p/G.m3u', { ids: [1, 2] })]).added, 0);
+  L.importLists(u, raws, [list('/p/G.m3u', { ids: [1, 2, 3] })]);
+  assert.deepEqual(u.playlists[0].ids, [1, 2, 3]);
+  const again = user(JSON.parse(JSON.stringify(u)));
+  assert.equal(again.playlists[0].mine, false);
+  again.playlists[0].mine = true;
+  L.importLists(again, raws, [list('/p/G.m3u', { ids: [3] })]);
+  assert.deepEqual(again.playlists[0].ids, [1, 2, 3]);
+  again.playlists = []; again.skipLists = ['/p/G.m3u'];
+  assert.equal(L.importLists(again, raws, [list('/p/G.m3u', { ids: [1] })]).added, 0);
+});
+
+test('importing never touches playlists made in Crate, old saves included', () => {
+  const u = user({ playlists: [{ id: 4, name: 'Mine', ids: [1] }] });
+  assert.equal(u.playlists[0].mine, true);
+  L.importLists(u, [raw(1), raw(2)], [list('/p/Mine.m3u', { ids: [2] }), list('/p/Empty.m3u'), list('/p/Lost.m3u', { ids: [99] })]);
+  assert.deepEqual(u.playlists.map(p => [p.id, p.name, p.ids]), [[4, 'Mine', [1]], [5, 'Mine', [2]]]);
+});
