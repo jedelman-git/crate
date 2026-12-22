@@ -120,3 +120,15 @@ test('importing never touches playlists made in Crate, old saves included', () =
   L.importLists(u, [raw(1), raw(2)], [list('/p/Mine.m3u', { ids: [2] }), list('/p/Empty.m3u'), list('/p/Lost.m3u', { ids: [99] })]);
   assert.deepEqual(u.playlists.map(p => [p.id, p.name, p.ids]), [[4, 'Mine', [1]], [5, 'Mine', [2]]]);
 });
+
+test('playlists sort by name without losing the saved order', () => {
+  const lists = ['Road', 'The Best', 'abba', 'Mix 10', 'Mix 2'].map((name, i) => ({ id: i, name, ids: Array(i) }));
+  const names = how => L.sortPlaylists(lists, how).map(p => p.name);
+  assert.deepEqual(names('name'), ['abba', 'The Best', 'Mix 2', 'Mix 10', 'Road']);
+  assert.deepEqual(names('nameDown'), ['Road', 'Mix 10', 'Mix 2', 'The Best', 'abba']);
+  assert.equal(names('most')[0], 'Mix 2');
+  assert.deepEqual(names('added'), ['Road', 'The Best', 'abba', 'Mix 10', 'Mix 2']);
+  const u = user({ playlists: [{ id: 1, name: 'x', ids: [], sort: 'title' }] });
+  assert.equal(u.playlists[0].sort, 'title');
+  assert.equal(u.settings.listSort, 'name');
+});

@@ -1,5 +1,5 @@
-Your existing playlists.
+Sorting for playlists.
 
-- Playlists that other music apps saved on your phone come in by themselves
-- New: Playlists > Bring in playlists searches every folder for playlist files, or lets you pick them
-- An imported playlist keeps up with the original until you change it in Crate
+- Your playlists are now in alphabetical order
+- New sort button at the top of Playlists: A to Z, Z to A, most songs first, or the order they were added
+- Inside a playlist: three-dot menu > Sort songs, by title or artist. The original order is kept, so you can switch back

@@ -48,6 +48,15 @@
     added: (a, b) => b.added - a.added || compare(a.title, b.title),
     longest: (a, b) => b.dur - a.dur
   };
+  /* Playlists in the chosen order. Returns a new array: the saved order is "as added". */
+  function sortPlaylists(lists, how) {
+    const by = {
+      name: (a, b) => compare(a.name, b.name),
+      nameDown: (a, b) => compare(b.name, a.name),
+      most: (a, b) => b.ids.length - a.ids.length || compare(a.name, b.name)
+    }[how];
+    return by ? [...lists].sort(by) : [...lists];
+  }
   const albumOrder = (a, b) => a.track - b.track || compare(a.title, b.title);
 
   function group(songs, kind) {
@@ -115,7 +124,7 @@
     return {
       v: 1,
       playlists: (Array.isArray(u.playlists) ? u.playlists : []).filter(p => p && typeof p.name === 'string')
-        .map((p, i) => ({ id: Number.isSafeInteger(p.id) ? p.id : i + 1, name: p.name, ids: ids(p.ids), src: typeof p.src === 'string' ? p.src : '', mine: !!p.mine || !p.src, missed: Number(p.missed) || 0 })),
+        .map((p, i) => ({ id: Number.isSafeInteger(p.id) ? p.id : i + 1, name: p.name, ids: ids(p.ids), src: typeof p.src === 'string' ? p.src : '', mine: !!p.mine || !p.src, missed: Number(p.missed) || 0, sort: pick(p.sort, ['', 'title', 'artist'], '') })),
       skipLists: strings(u.skipLists), // imported playlists the user deleted
       favs: [...new Set(ids(u.favs))],
       edits, refs,
@@ -127,6 +136,7 @@
         accent: pick(set.accent, ['marigold', 'coral', 'teal', 'sky'], 'marigold'),
         minSec: pick(set.minSec, [0, 30, 60], 30),
         sort: pick(set.sort, Object.keys(sorts), 'title'),
+        listSort: pick(set.listSort, ['name', 'nameDown', 'most', 'added'], 'name'),
         checkedAt: Number(set.checkedAt) || 0
       }
     };
@@ -311,6 +321,6 @@
     return lines.join('\n');
   }
 
-  const api = { cleanSong, fromFileName, buildSongs, sorts, group, search, normalizeUser, reconcile, readPlaylistFile, importLists, smartLists, moved, time, total, count, letter, escapeHtml, requestText, folderOf };
+  const api = { cleanSong, fromFileName, buildSongs, sorts, group, search, normalizeUser, reconcile, readPlaylistFile, importLists, sortPlaylists, smartLists, moved, time, total, count, letter, escapeHtml, requestText, folderOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

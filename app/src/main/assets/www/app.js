@@ -71,6 +71,9 @@
   const pick = ids => ids.map(id => byId.get(id)).filter(Boolean);
   const tag = s => ({ id: s.id, title: s.title, artist: s.artist, album: s.album });
   const isFav = id => user.favs.includes(id);
+  const inOrder = () => L.sortPlaylists(user.playlists, user.settings.listSort);
+  /* A playlist's songs as shown. Sorting is only a view, so the original order is never lost. */
+  const songsOf = p => p.sort ? pick(p.ids).sort(L.sorts[p.sort]) : pick(p.ids);
   const playlist = id => user.playlists.find(p => p.id === id);
   const position = () => Math.min(play.dur || Infinity, play.pos + (play.playing ? (performance.now() - playAt) * play.speed : 0));
 
@@ -238,8 +241,8 @@
   function playlistsPage() {
     const smart = L.smartLists(songs, stats, user.favs);
     const row = (act, id, name, items) => '<div class="row"><button class="open" data-act="' + act + '" data-id="' + id + '">' + sleeve(items[0]) + words(name, L.count(items.length, 'song')) + '</button>' + (act === 'playlist' ? btn('playlistMenu', 'more', 'Options for ' + name, '', ' data-id="' + id + '"') : '') + '</div>';
-    page.innerHTML = '<div class="top"><h1>Playlists</h1>' + btn('newPlaylist', 'plus', 'New playlist') + '</div>' +
-      (user.playlists.length ? user.playlists.map(p => row('playlist', p.id, p.name, pick(p.ids))).join('') : '<div class="pills">' + pill('newPlaylist', 'plus', 'Make your first playlist', 'main') + '</div>') +
+    page.innerHTML = '<div class="top"><h1>Playlists</h1>' + (user.playlists.length > 1 ? btn('sortPlaylists', 'sort', 'Sort playlists') : '') + btn('newPlaylist', 'plus', 'New playlist') + '</div>' +
+      (user.playlists.length ? inOrder().map(p => row('playlist', p.id, p.name, songsOf(p))).join('') : '<div class="pills">' + pill('newPlaylist', 'plus', 'Make your first playlist', 'main') + '</div>') +
       '<button class="item" data-act="bringIn">' + icon('search') + '<span>Bring in playlists<small>Find the ones already on this phone</small></span></button>' +
       '<div class="section">Made for you, updated as you listen</div>' + smart.map(s => row('smart', s.id, s.name, s.songs)).join('');
   }
@@ -254,11 +257,11 @@
   function playlistPage(p) {
     const pl = playlist(p.key);
     if (!pl) { stacks[tab].pop(); render(); return; }
-    const items = pick(pl.ids), lost = pl.ids.length - items.length;
+    const items = songsOf(pl), lost = pl.ids.length - items.length;
     page.innerHTML = subTop(pl.name, btn('playlistMenu', 'more', 'Options', '', ' data-id="' + pl.id + '"')) +
       (items.length ? playPills(pill('addSongs', 'plus', 'Add')) + '<div class="bar"><span>' + L.count(items.length, 'song') + ', ' + L.total(items) + (lost ? '. ' + L.count(lost, 'song') + ' not on this phone right now' : '') + (pl.missed && !pl.mine ? '. ' + L.count(pl.missed, 'song') + ' in the original had no matching file' : '') + '</span></div><div class="list"></div>'
         : '<div class="empty"><h2>This playlist is empty</h2><p>Pick as many songs as you like in one go.</p>' + pill('addSongs', 'plus', 'Add songs', 'main') + '</div>');
-    if (items.length) songList(items, '<span class="icon grip" data-grip="playlist" aria-hidden="true">' + icon('grip') + '</span>');
+    if (items.length) songList(items, pl.sort ? '' : '<span class="icon grip" data-grip="playlist" aria-hidden="true">' + icon('grip') + '</span>');
   }
 
   /* Choose many songs for a playlist */
@@ -401,7 +404,7 @@
     p.ids.push(...fresh); if (fresh.length) p.mine = true; save(); render(true);
     toast(fresh.length ? 'Added ' + L.count(fresh.length, 'song') + ' to ' + p.name : 'Already in ' + p.name);
   }
-  const choosePlaylist = ids => menu('Add to playlist', [['plus', 'New playlist', () => newPlaylist(ids)], ...user.playlists.map(p => ['lists', p.name, () => addTo(p, ids)])]);
+  const choosePlaylist = ids => menu('Add to playlist', [['plus', 'New playlist', () => newPlaylist(ids)], ...inOrder().map(p => ['lists', p.name, () => addTo(p, ids)])]);
   function queueSongs(items, next) { call('add', { songs: items.map(tag), next }); toast(next ? 'Playing next' : 'Added to the end of the queue'); }
   function openGroup(kind, k, name) { tab = 'library'; section = kind; stacks.library = [{ type: 'group', kind, key: k, name }]; closeNow(); render(); }
 
@@ -416,7 +419,7 @@
       s.artist && ['artist', 'Go to artist', () => openGroup('artists', s.artist.toLowerCase(), s.artist)],
       ['edit', 'Edit details', () => editSong(s)],
       pl && ['trash', 'Remove from this playlist', () => {
-        const drop = pick(pl.ids)[index]; if (!drop) return;
+        const drop = songsOf(pl)[index]; if (!drop) return;
         pl.ids.splice(pl.ids.indexOf(drop.id), 1); pl.mine = true; save(); render(true);
       }, { danger: true }]
     ], [s.artist || 'Unknown artist', s.album, L.time(s.dur)].filter(Boolean).join(' · '));
@@ -470,11 +473,13 @@
     groupMenu() { const items = [...current()]; menu('All ' + L.count(items.length, 'song'), [['after', 'Play next', () => queueSongs(items, true)], ['queue', 'Add to queue', () => queueSongs(items, false)], ['plus', 'Add to playlist', () => choosePlaylist(items.map(s => s.id))],
       section === 'folders' && ['hide', 'Hide this folder', () => { user.hiddenFolders.push(items[0].folder); stacks.library = []; save(); rebuild(); toast('Folder hidden. Undo it under My app.'); }]]); },
     sort() { choice('Sort songs by', [['title', 'Title'], ['artist', 'Artist'], ['added', 'Newest first'], ['longest', 'Longest first']], user.settings.sort, v => { page.scrollTop = 0; setSetting('sort')(v); }); },
+    sortPlaylists() { choice('Sort playlists', [['name', 'A to Z'], ['nameDown', 'Z to A'], ['most', 'Most songs first'], ['added', 'Order they were added']], user.settings.listSort, v => { page.scrollTop = 0; setSetting('listSort')(v); }); },
     newPlaylist() { newPlaylist([], p => { stacks.playlists = [{ type: 'playlist', key: p.id }]; render(); }); },
     playlistMenu(el) {
-      const p = playlist(+el.dataset.id), items = pick(p.ids);
+      const p = playlist(+el.dataset.id), items = songsOf(p);
       menu(p.name, [
         items.length && ['play', 'Play', () => playSongs(items, 0)], items.length && ['queue', 'Add to queue', () => queueSongs(items, false)],
+        items.length > 1 && ['sort', 'Sort songs', () => choice('Sort songs in ' + p.name, [['', 'Playlist order (drag to change)'], ['title', 'Title, A to Z'], ['artist', 'Artist, A to Z']], p.sort || '', v => { p.sort = v; save(); render(true); })],
         ['edit', 'Rename', () => form('Rename playlist', [['Name', p.name]], 'Rename', n => { if (n) p.name = n; save(); render(true); })],
         ['trash', 'Delete playlist', () => confirmSheet('Delete ' + p.name + '?', 'The songs stay on your phone.', 'Delete playlist', () => { user.playlists = user.playlists.filter(x => x !== p); if (p.src) user.skipLists.push(p.src); stacks.playlists = []; save(); render(); }), { danger: true }]
       ]);
