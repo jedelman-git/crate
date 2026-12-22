@@ -1,0 +1,60 @@
+name: Build and release the app
+
+on:
+  push:
+    branches: [main]
+    paths: ["**", "!**.md", "WHATS_NEW.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack the signing key
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::warning::The SIGNING_KEY secret is missing. Building only to check the code; nothing will be published."
+            exit 0
+          fi
+          KEY=$(printf %s "$SIGNING_KEY" | tr -d ' \r\n')
+          PASS="${KEY%%:*}"
+          echo "::add-mask::$PASS"
+          printf %s "${KEY#*:}" | base64 -d > "$RUNNER_TEMP/crate.p12"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/crate.p12" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test the screen logic
+        run: node --test tests/*.test.js
+
+      - name: Test and build
+        run: |
+          chmod +x gradlew
+          ./gradlew --stacktrace testReleaseUnitTest assembleRelease
+
+      - name: Publish the release the app updates from
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$KEYSTORE_FILE" ]; then
+            echo "::error::The code builds, but the SIGNING_KEY secret is missing. Add it under Settings > Secrets and variables > Actions, then run this again."
+            exit 1
+          fi
+          cp app/build/outputs/apk/release/app-release.apk crate.apk
+          gh release create "v${GITHUB_RUN_NUMBER}" crate.apk \
+            --target "$GITHUB_SHA" --title "Crate 1.0.${GITHUB_RUN_NUMBER}" --notes-file WHATS_NEW.md --latest
