@@ -24,9 +24,9 @@ p{margin:0 0 12px}.soft{color:var(--soft)}.small{font-size:14px}
 body.review #page{display:flex;flex-direction:column;padding:10px 18px 18px;overflow:hidden}
 .top{display:flex;justify-content:space-between;align-items:center;min-height:44px}
 .top b{font-size:17px;font-variant-numeric:tabular-nums}
-.wall{display:grid;gap:3px;margin:4px 0 14px}
+.wall{display:grid;gap:3px;margin:4px 0 8px}
 .course{display:flex;gap:3px}
-.course i{flex:1;height:9px;border-radius:2px;background:var(--stone)}
+.course i{flex:1;height:11px;border-radius:2px;background:var(--stone)}
 .course i.half{flex:.5}
 .course i.ok{background:var(--green)}.course i.no{background:var(--gold)}
 .course i.now{box-shadow:0 0 0 2px var(--ink)}
@@ -36,6 +36,9 @@ body.review #page{display:flex;flex-direction:column;padding:10px 18px 18px;over
 .front.he,.back.he{font-size:42px;line-height:1.5;font-weight:600}
 .front.he.long,.back.he.long{font-size:32px}
 .back{font-size:25px;line-height:1.35;overflow-wrap:anywhere;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.ex small{display:block;font-size:12px;font-weight:650;color:var(--green)}
+.flip{align-self:center;min-height:44px;padding:0 6px;margin-bottom:6px;color:var(--soft);font-size:15px}
+.flip b{color:var(--green);margin-left:10px}
 .ex{margin-top:14px;font-size:15px}.ex .he{font-size:20px;line-height:1.6}.ex span{color:var(--soft);display:block}
 .acts{padding-top:14px;display:flex;gap:10px}
 .acts .btn{margin:0;min-height:62px;font-size:18px}
@@ -74,3 +77,4 @@ label{display:block;font-size:14px;color:var(--soft);margin:12px 0 4px}
 #toast.on{opacity:1}
 @media(max-height:560px){.front.he,.back.he{font-size:32px}.course i{height:6px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.ex+.btn{margin-top:16px}

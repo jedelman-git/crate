@@ -1,6 +1,6 @@
 # Hebrew Gate: notes for Claude
 
-A personal Android app. Opening YouTube brings up 100 Hebrew cards; finishing them opens YouTube for that one
+A personal Android app. Opening YouTube brings up 30 Hebrew cards (`ROUND` in `logic.js`); finishing them opens YouTube for that one
 visit. The owner is not a programmer: explain in plain words, make the change for them, and finish the job
 (push, watch the build, fix it if it fails). Give them a step only when it has to be theirs.
 
@@ -18,11 +18,13 @@ no history: never merge them. They share the repository so the owner's one `SIGN
 The Android SDK is usually missing in Claude's workspace, so GitHub does the real build.
 
 ## Adding words for the owner
-They can add words in the app. If they send Claude a list instead, add to `words.js` with new ids (`b:w485`, ...).
+They can add words in the app. If they send Claude a list instead, add to `words.js` with new ids (`b:w485`, ...)
+and give each one three sentences in `sentences.js` (tests check this).
 Words they already added themselves would show twice, so check with them first.
 
 ## Layout
-- `app/src/main/assets/www/`: screens, plain JavaScript. `logic.js` rules (tested), `app.js` screens, `words.js` deck.
+- `app/src/main/assets/www/`: screens, plain JavaScript. `logic.js` rules (tested), `app.js` screens, `words.js` deck,
+  `sentences.js` past/present/future sentences for the deck, by word id.
 - `app/src/main/java/app/hebrew/gate/`: `GateService.kt` (accessibility service: sees which app is on screen),
   `GateRules.kt` (one review = one visit, tested), `GateActivity.kt` (the review), `MainActivity.kt` (word list,
   files, updates), `ScreenActivity.kt` (what both share), `Store.kt` (saved data), `Updater.kt`.

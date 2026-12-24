@@ -1,7 +1,7 @@
 /* Rules with no screen code: reading word files, the deck, choosing the cards. Tested in tests/. */
 (function (root) {
   'use strict';
-  const ROUND = 100;
+  const ROUND = 30, FIRST = 12; // cards in a round; at most this many missed, and this many new, go in first
   const HEB = /[\u05D0-\u05EA]/, LAT = /[A-Za-z\u00C0-\u024F]/;
   const tidy = s => String(s == null ? '' : s).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
   const pointed = s => tidy(s).normalize('NFD').replace(/[?!.,]+$/, '');            // niqqud kept, mark order ignored
@@ -12,7 +12,11 @@
   function normalizeUser(u) {
     u = u && typeof u === 'object' ? u : {};
     const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
-    const s = obj(u.session), set = obj(u.settings);
+    const s = { ...obj(u.session) }, set = obj(u.settings);
+    if (Array.isArray(s.ids) && s.ids.length > ROUND) { // saved when rounds were longer
+      s.ids = s.ids.slice(0, ROUND); s.at = Math.min(s.at | 0, ROUND);
+      s.missed = (Array.isArray(s.missed) ? s.missed : []).filter(i => i < ROUND);
+    }
     return {
       v: 1,
       added: (Array.isArray(u.added) ? u.added : []).filter(w => w && w.id && w.h && w.e),
@@ -60,11 +64,23 @@
     const p = sides(line.slice(0, h).replace(/[("\[]\s*$/, ''), line.slice(h).replace(/[)"\]]\s*$/, ''));
     return p;
   }
+  /* Three tenses: [past, English, present, English, future, English], or null. */
+  function tenses(cells) {
+    const t = cells.slice(0, 6).map(tidy);
+    return t.length === 6 && t.every((c, i) => i % 2 ? LAT.test(c) : HEB.test(c)) ? t : null;
+  }
+  /* word | meaning | past | English | present | English | future | English */
+  function parseFull(line) {
+    const c = line.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split(/[|\t]/).map(tidy);
+    const w = c.length >= 8 && sides(c[0], c[1]), t = w && tenses(c.slice(2));
+    return t ? { ...w, t } : null;
+  }
   function parseText(text) {
     const words = [], bad = [];
     for (const raw of String(text).split(/\r?\n/)) {
       if (!tidy(raw)) continue;
-      const p = parseLine(raw);
+      if (/^[\s|:-]+$/.test(raw)) continue; // a table's divider row
+      const p = parseFull(raw) || parseLine(raw);
       if (p) words.push(p); else bad.push(tidy(raw));
     }
     return { words, bad };
@@ -89,7 +105,7 @@
       const h = cells.findIndex(c => HEB.test(c) && !LAT.test(c));
       let e = h < 0 ? -1 : cells.findIndex((c, i) => i > h && LAT.test(c));
       if (h > 0 && e < 0) e = cells.findIndex((c, i) => i < h && LAT.test(c));
-      if (e >= 0) words.push({ h: cells[h], e: cells[e] });
+      if (e >= 0) { const t = tenses(cells.slice(Math.max(h, e) + 1)); words.push(t ? { h: cells[h], e: cells[e], t } : { h: cells[h], e: cells[e] }); }
       else if (cells.some(c => HEB.test(c))) bad.push(cells.filter(Boolean).join(' '));
     }
     return { words, bad };
@@ -102,7 +118,8 @@
       const h = tidy(x.h || x.he || x.hebrew || x.Hebrew), e = tidy(x.e || x.en || x.english || x.English);
       if (!HEB.test(h) || !e) continue;
       const ex = (Array.isArray(x.ex) ? x.ex : []).filter(p => Array.isArray(p) && p[0]).map(p => [tidy(p[0]), tidy(p[1])]);
-      words.push(ex.length ? { h, e, ex } : { h, e });
+      const t = Array.isArray(x.t) ? tenses(x.t) : null;
+      words.push({ h, e, ...(ex.length ? { ex } : {}), ...(t ? { t } : {}) });
     }
     return { words, bad: [] };
   }
@@ -130,20 +147,24 @@
     return parseText(text);
   }
 
-  /* Same word = same Hebrew with niqqud; or, when one side has no niqqud, same letters and same meaning. */
+  /* Returns the words added; .filled counts words of the owner's that were there and only gained sentences.
+     Same word = same Hebrew with niqqud; or, when one side has no niqqud, same letters and same meaning. */
   function addWords(base, user, words, now) {
     const all = deck(base, user), exact = new Set(all.map(w => pointed(w.h)));
     const loose = new Map();
     const remember = w => { const k = bare(w.h); if (!loose.has(k)) loose.set(k, []); loose.get(k).push(w); };
     all.forEach(remember);
     let n = user.added.length;
-    const fresh = [];
+    const fresh = []; fresh.filled = 0;
+    const own = new Map(user.added.filter(w => !user.gone[w.id]).map(w => [pointed((user.edits[w.id] || w).h), w]));
     for (const w of words) {
       const k = pointed(w.h), b = bare(w.h);
-      if (!b || !tidy(w.e) || exact.has(k)) continue;
+      if (!b || !tidy(w.e)) continue;
+      if (exact.has(k)) { const o = own.get(k); if (w.t && o && !o.t) { o.t = w.t; fresh.filled++; } continue; }
       if ((loose.get(b) || []).some(o => (k === b || pointed(o.h) === b) && plain(o.e) === plain(w.e))) continue;
       const add = { id: 'u:' + now.toString(36) + ':' + (n++).toString(36), h: tidy(w.h), e: tidy(w.e), at: now };
       if (w.ex) add.ex = w.ex;
+      if (w.t) add.t = w.t;
       fresh.push(add); exact.add(k); remember(add);
     }
     user.added = user.added.concat(fresh);
@@ -152,15 +173,15 @@
 
   /* ---- choosing and marking cards ---- */
   function shuffle(a, rnd) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-  /* Up to 40 missed words, up to 40 new words of the owner's, then whatever has waited longest. */
+  /* Some missed words, some new words of the owner's, then whatever has waited longest. */
   function pickRound(words, stats, rnd) {
     rnd = rnd || Math.random;
     if (!words.length) return [];
     const st = w => stats[w.id] || [0, 0, 0, 0];
     const waited = shuffle(words, rnd).sort((a, b) => st(a)[3] - st(b)[3]);
     const chosen = new Set(), take = (list, max) => { for (const w of list) { if (max <= 0 || chosen.size >= ROUND) break; if (!chosen.has(w.id)) { chosen.add(w.id); max--; } } };
-    take(waited.filter(w => st(w)[0] && !st(w)[2]), 40);
-    take(waited.filter(w => w.mine && !st(w)[0]), 40);
+    take(waited.filter(w => st(w)[0] && !st(w)[2]), FIRST);
+    take(waited.filter(w => w.mine && !st(w)[0]), FIRST);
     take(waited, ROUND);
     let ids = shuffle([...chosen], rnd);
     while (ids.length < ROUND) ids = ids.concat(shuffle([...chosen], rnd)).slice(0, ROUND); // short list: go around again
@@ -188,7 +209,7 @@
 
   function toCsv(words) {
     const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-    return '\uFEFF' + [['Hebrew', 'English', 'Examples']].concat(words.map(w => [w.h, w.e, (w.ex || []).map(x => x.join(' / ')).join(' | ')])).map(r => r.map(q).join(',')).join('\r\n');
+    return '\uFEFF' + [['Hebrew', 'English', 'Past', 'Past English', 'Present', 'Present English', 'Future', 'Future English', 'Examples']].concat(words.map(w => [w.h, w.e, ...(w.t || ['', '', '', '', '', '']), (w.ex || []).map(x => x.join(' / ')).join(' | ')])).map(r => r.map(q).join(',')).join('\r\n');
   }
   function find(words, text) {
     const q = plain(text);
