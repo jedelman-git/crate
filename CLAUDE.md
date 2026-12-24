@@ -1,6 +1,6 @@
 # Hebrew Gate: notes for Claude
 
-A personal Android app. Opening YouTube brings up 30 Hebrew cards (`ROUND` in `logic.js`); finishing them opens YouTube
+A personal Android app. Opening YouTube brings up 10 Hebrew cards (`ROUND` in `logic.js`); finishing them opens YouTube
 and starts a 15-minute window of free reopening. The owner is not a programmer: explain in plain words, make the change for them, and finish the job
 (push, watch the build, fix it if it fails). Give them a step only when it has to be theirs.
 

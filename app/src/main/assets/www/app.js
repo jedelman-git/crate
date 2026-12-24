@@ -23,7 +23,7 @@
     for (let r = 0; r * COURSE < L.ROUND; r++) {
       let c = r % 2 ? '<i class="half" style="background:none"></i>' : '';
       for (let i = r * COURSE; i < Math.min(L.ROUND, r * COURSE + COURSE); i++) c += `<i class="${i < s.at ? (missed.has(i) ? 'no' : 'ok') : i === s.at ? 'now' : ''}"></i>`;
-      out += `<div class="course">${c}${r % 2 ? '' : '<i class="half" style="background:none"></i>'}</div>`;
+      out += `<div class="course">${c}${r % 2 || L.ROUND <= COURSE ? '' : '<i class="half" style="background:none"></i>'}</div>`;
     }
     return `<div class="wall" role="img" aria-label="${s.at} of ${L.ROUND} cards done">${out}</div>`;
   }

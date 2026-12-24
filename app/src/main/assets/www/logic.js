@@ -1,7 +1,7 @@
 /* Rules with no screen code: reading word files, the deck, choosing the cards. Tested in tests/. */
 (function (root) {
   'use strict';
-  const ROUND = 30, FIRST = 12; // cards in a round; at most this many missed, and this many new, go in first
+  const ROUND = 10, FIRST = 4; // cards in a round; at most this many missed, and this many new, go in first
   const HEB = /[\u05D0-\u05EA]/, LAT = /[A-Za-z\u00C0-\u024F]/;
   const tidy = s => String(s == null ? '' : s).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
   const pointed = s => tidy(s).normalize('NFD').replace(/[?!.,]+$/, '');            // niqqud kept, mark order ignored

@@ -57,29 +57,29 @@ test('sentences come in with words, attach to words already added, and survive a
 });
 test('a round saved when rounds were 100 cards is shortened', () => {
   const ids = BASE.slice(0, 100).map(w => w.id);
-  const a = L.normalizeUser({ session: { ids, at: 12, missed: [3] } }).session; assert.equal(a.ids.length, 30); assert.equal(a.at, 12);
-  const b = L.normalizeUser({ session: { ids, at: 60, missed: [3, 55] } }).session; assert.equal(b.at, 30); assert.deepEqual(b.missed, [3]);
+  const a = L.normalizeUser({ session: { ids, at: 6, missed: [3] } }).session; assert.equal(a.ids.length, 10); assert.equal(a.at, 6);
+  const b = L.normalizeUser({ session: { ids, at: 60, missed: [3, 55] } }).session; assert.equal(b.at, 10); assert.deepEqual(b.missed, [3]);
 });
-test('a round is always exactly 30 cards', () => {
-  assert.equal(new Set(L.pickRound(BASE, {})).size, 30);
-  assert.equal(L.pickRound(BASE.slice(0, 7), {}).length, 30);
+test('a round is always exactly 10 cards', () => {
+  assert.equal(new Set(L.pickRound(BASE, {})).size, 10);
+  assert.equal(L.pickRound(BASE.slice(0, 7), {}).length, 10);
   assert.equal(L.pickRound([], {}).length, 0);
 });
 test('missed and new words come first, and the whole deck comes around', () => {
   const u = user(); let now = 1000;
   const play = miss => { L.ensureRound(L.deck(BASE, u), u); const ids = u.session.ids.slice(); ids.forEach((id, i) => L.mark(u, id, i >= miss, ++now)); u.session = null; return ids; };
-  const first = play(10); L.addWords(BASE, u, [{ h: 'חָדָשׁ', e: 'New' }], 7);
+  const first = play(4); L.addWords(BASE, u, [{ h: 'חָדָשׁ', e: 'New' }], 7);
   const second = play(0);
-  assert.ok(first.slice(0, 10).every(id => second.includes(id)));
+  assert.ok(first.slice(0, 4).every(id => second.includes(id)));
   assert.ok(second.includes(u.added[0].id));
-  for (let i = 0; i < 16; i++) play(0);
+  for (let i = 0; i < 55; i++) play(0);
   assert.equal(L.deck(BASE, u).filter(w => !u.stats[w.id]).length, 0);
 });
 test('a round in progress survives saving and deleted words', () => {
-  let u = user(); L.ensureRound(BASE, u); for (let i = 0; i < 15; i++) L.mark(u, u.session.ids[i], i % 3 > 0, i + 1);
-  u.gone[u.session.ids[20]] = 1; const gone = u.session.ids[20];
+  let u = user(); L.ensureRound(BASE, u); for (let i = 0; i < 6; i++) L.mark(u, u.session.ids[i], i % 3 > 0, i + 1);
+  u.gone[u.session.ids[8]] = 1; const gone = u.session.ids[8];
   u = L.normalizeUser(JSON.parse(JSON.stringify(u))); const words = L.deck(BASE, u); L.ensureRound(words, u);
-  assert.equal(u.session.at, 15); assert.equal(u.session.missed.length, 5); assert.equal(u.session.ids.length, 30);
+  assert.equal(u.session.at, 6); assert.equal(u.session.missed.length, 2); assert.equal(u.session.ids.length, 10);
   assert.ok(!u.session.ids.includes(gone)); assert.ok(u.session.ids.every(Boolean));
 });
 test('search ignores niqqud', () => assert.ok(L.find(BASE, 'צפוי').length >= 1));

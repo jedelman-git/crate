@@ -1,5 +1,4 @@
-15 minutes of free reopening.
+Shorter rounds.
 
-- After your 30 cards, you can close and reopen YouTube for 15 minutes without new cards
-- The 15 minutes start when YouTube opens
-- If you're still watching when they run out, you're not interrupted. The next time you open YouTube, the cards are back
+- 10 cards before YouTube instead of 30
+- Words you missed and words you added still come up first
