@@ -1,7 +1,7 @@
 # Hebrew Gate: notes for Claude
 
-A personal Android app. Opening YouTube brings up 30 Hebrew cards (`ROUND` in `logic.js`); finishing them opens YouTube for that one
-visit. The owner is not a programmer: explain in plain words, make the change for them, and finish the job
+A personal Android app. Opening YouTube brings up 30 Hebrew cards (`ROUND` in `logic.js`); finishing them opens YouTube
+and starts a 15-minute window of free reopening. The owner is not a programmer: explain in plain words, make the change for them, and finish the job
 (push, watch the build, fix it if it fails). Give them a step only when it has to be theirs.
 
 ## Where it lives
@@ -26,14 +26,16 @@ Words they already added themselves would show twice, so check with them first.
 - `app/src/main/assets/www/`: screens, plain JavaScript. `logic.js` rules (tested), `app.js` screens, `words.js` deck,
   `sentences.js` past/present/future sentences for the deck, by word id.
 - `app/src/main/java/app/hebrew/gate/`: `GateService.kt` (accessibility service: sees which app is on screen),
-  `GateRules.kt` (one review = one visit, tested), `GateActivity.kt` (the review), `MainActivity.kt` (word list,
+  `GateRules.kt` (review and 15-minute window, tested), `GateActivity.kt` (the review), `MainActivity.kt` (word list,
   files, updates), `ScreenActivity.kt` (what both share), `Store.kt` (saved data), `Updater.kt`.
 
 ## Never break these
 - `applicationId` and the signing key. Change either and updates stop installing.
 - `--latest=false` in the workflow: Crate updates itself from this repository's "latest" release.
 - Word ids in `words.js`, and old saved data: `user.json` is read through `normalizeUser()`; add new fields there.
-- Strictness. The owner said "every.single.time": leaving YouTube or locking the phone ends the visit. No timed unlock.
+- The 15-minute window (`WINDOW_MS` in `GateRules.kt`), which the owner asked for on 24 December 2026 in place of "every single
+  time": it counts from when YouTube opens after a review. Reopening or locking inside it is free and does not restart it.
+  A visit still going when it runs out is not interrupted; the next opening needs a review.
 - The service reads only app names, never what is on the screen.
 - Words come from files and are untrusted: put them in HTML only through `esc()`.
 - No secrets here: the repository is public.

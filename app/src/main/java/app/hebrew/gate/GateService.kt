@@ -30,7 +30,7 @@ class GateService : AccessibilityService() {
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) rules.end() else lookSoon()
+            if (intent.action == Intent.ACTION_SCREEN_OFF) rules.lock(SystemClock.elapsedRealtime()) else lookSoon()
         }
     }
 

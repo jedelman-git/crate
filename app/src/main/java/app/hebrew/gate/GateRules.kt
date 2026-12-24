@@ -3,18 +3,20 @@ package app.hebrew.gate
 /**
  * Decides when YouTube must be covered. No Android code in here, so it can be tested.
  *
- * Finishing a review earns ONE visit. The visit ends when YouTube leaves the screen or the phone
- * is locked, and the next visit needs a new review.
+ * Finishing a review opens YouTube and starts a 15-minute window. Inside the window YouTube can be
+ * left and reopened, or the phone locked, without a new review. A visit still going when the window
+ * runs out is never interrupted; the next opening after it needs a review.
  */
 class GateRules {
     private var pass = false
-    private var visiting = false
     private var earnedAt = 0L
-    private var goneSince = -1L
+    private var openedAt = -1L  // when YouTube first opened after the review; the window counts from here
+    private var goneSince = -1L // when YouTube left the screen; -1 while it is showing
 
-    fun earn(now: Long) { pass = true; visiting = false; earnedAt = now; goneSince = -1 }
+    fun earn(now: Long) { pass = true; earnedAt = now; openedAt = -1; goneSince = -1 }
 
-    fun end() { pass = false; visiting = false; goneSince = -1 }
+    /** The phone was locked: that counts as leaving YouTube, straight away. */
+    fun lock(now: Long) { if (pass && openedAt >= 0) goneSince = now - GONE_MS }
 
     /**
      * [onScreen]: true = YouTube is showing, false = something else is, null = can't tell
@@ -22,19 +24,22 @@ class GateRules {
      */
     fun look(onScreen: Boolean?, now: Long): Boolean {
         if (onScreen == null) return false
-        if (onScreen) {
-            goneSince = -1
-            if (pass) visiting = true
-            return !pass
+        if (!onScreen) {
+            if (goneSince < 0) goneSince = now
+            return false
         }
-        if (pass && visiting) {
+        if (pass) {
             // Windows flicker while YouTube changes screens, so "gone" has to last a moment.
-            if (goneSince < 0) goneSince = now else if (now - goneSince >= GONE_MS) end()
-        } else if (pass && now - earnedAt > OPEN_WITHIN_MS) end()
-        return false
+            val left = goneSince >= 0 && now - goneSince >= GONE_MS
+            pass = if (openedAt < 0) now - earnedAt <= OPEN_WITHIN_MS else !left || now - openedAt < WINDOW_MS
+            if (pass && openedAt < 0) openedAt = now
+        }
+        goneSince = -1
+        return !pass
     }
 
     companion object {
+        const val WINDOW_MS = 15 * 60_000L
         const val GONE_MS = 600L
         const val OPEN_WITHIN_MS = 60_000L
     }

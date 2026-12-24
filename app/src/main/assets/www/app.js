@@ -65,7 +65,7 @@
     const u = { '': '', checking: 'Checking…', current: 'You have the newest version.', permission: 'Allow installs from Hebrew Gate, come back, and tap Install again.', ready: 'Tap Update or Install in the window that opened.', error: update.text }[update.state];
     const on = app.gateOn;
     $('page').innerHTML = `<h1>Hebrew Gate</h1>
-      ${on ? '<div class="state"><strong>The gate is on</strong><span class="soft">YouTube opens after ${L.ROUND} cards, every time.</span></div>'
+      ${on ? '<div class="state"><strong>The gate is on</strong><span class="soft">YouTube opens after ${L.ROUND} cards. Then you can close and reopen it freely for 15 minutes.</span></div>'
         : `<div class="state off"><strong>The gate is off</strong>YouTube opens freely until you turn it on.
         <ol><li>Tap <b>Open Accessibility</b>, choose <b>Hebrew Gate</b> (on Samsung it’s under <b>Installed apps</b>), and turn it on.</li>
         <li>If Android says the setting is restricted, tap <b>Open app info</b>, then the three dots at the top right, then <b>Allow restricted settings</b>. Then do step 1 again.</li></ol>

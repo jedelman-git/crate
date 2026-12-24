@@ -1,6 +1,5 @@
-Shorter rounds and real sentences.
+15 minutes of free reopening.
 
-- 30 cards before YouTube instead of 100
-- Every card now has a past, a present and a future sentence
-- Tap Switch on any card to go from English first to Hebrew first, or back
-- For words you add yourself, the Words screen can ask Claude to write the sentences
+- After your 30 cards, you can close and reopen YouTube for 15 minutes without new cards
+- The 15 minutes start when YouTube opens
+- If you're still watching when they run out, you're not interrupted. The next time you open YouTube, the cards are back
