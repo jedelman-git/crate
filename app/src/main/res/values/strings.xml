@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hebrew Gate</string>
+    <string name="share_label">Add to Hebrew Gate</string>
+    <string name="service_description">Notices when YouTube opens and shows 100 Hebrew cards first. It only checks which app is on the screen. It does not read, save or send what is in your apps.</string>
+</resources>

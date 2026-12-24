@@ -1,0 +1,56 @@
+name: Build and release Hebrew Gate
+
+on:
+  push:
+    branches: [hebrew-gate]
+    paths: ["**", "!**.md", "WHATS_NEW.md"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-hebrew-gate
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack the signing key
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::The SIGNING_KEY secret is missing."
+            exit 1
+          fi
+          KEY=$(printf %s "$SIGNING_KEY" | tr -d ' \r\n')
+          PASS="${KEY%%:*}"
+          echo "::add-mask::$PASS"
+          printf %s "${KEY#*:}" | base64 -d > "$RUNNER_TEMP/key.p12"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/key.p12" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test the word and review rules
+        run: node --test tests/*.test.js
+
+      - name: Test and build
+        run: |
+          chmod +x gradlew
+          ./gradlew --stacktrace testReleaseUnitTest assembleRelease
+
+      # --latest=false matters: Crate updates itself from this repository's "latest" release.
+      - name: Publish the release the app updates from
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk hebrew-gate.apk
+          gh release create "hebrew-v${GITHUB_RUN_NUMBER}" hebrew-gate.apk \
+            --target "$GITHUB_SHA" --title "Hebrew Gate 1.0.${GITHUB_RUN_NUMBER}" --notes-file WHATS_NEW.md --latest=false
