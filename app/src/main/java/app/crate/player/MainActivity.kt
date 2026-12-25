@@ -2,6 +2,7 @@ package app.crate.player
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
@@ -14,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.webkit.JavascriptInterface
@@ -137,6 +139,19 @@ class MainActivity : ComponentActivity() {
         connect()
         contentResolver.registerContentObserver(MusicLibrary.collection, true, observer)
         web.loadUrl("https://$host/index.html")
+        if (savedInstanceState == null) playFromVoice(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        playFromVoice(intent)
+    }
+
+    private fun playFromVoice(intent: Intent?) {
+        if (intent?.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
+        val query = intent.getStringExtra(SearchManager.QUERY) ?: ""
+        val extras = intent.extras
+        player { it.playFromVoice(query, extras) }
     }
 
     override fun onStart() {
@@ -258,6 +273,7 @@ class MainActivity : ComponentActivity() {
             "searchFiles" -> openFileAccess()
             "pickPlaylists" -> pickPlaylists.launch(arrayOf("*/*"))
             "save" -> Store.write(Store.USER, a.toString())
+            "voice" -> Store.write(Store.VOICE, a.toString())
             "export" -> exportFile.launch("crate-backup.json")
             "import" -> importFile.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
             "look" -> {

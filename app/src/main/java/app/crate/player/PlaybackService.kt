@@ -2,9 +2,11 @@ package app.crate.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -17,18 +19,26 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionError
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executors
 
 /**
  * Owns the player. Keeps running with the screen off or the app closed, and gives Android the
  * lock-screen, notification, headset and Bluetooth controls through the media session.
- * Everything here runs on the main thread.
+ * It also lets Google's assistant ask for music by name, and other media controllers list the playlists.
+ * Everything here runs on the main thread, except looking up a voice request.
  */
 @OptIn(UnstableApi::class)
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
 
     companion object {
         /** The running service. The activity lives in the same process and talks to it directly. */
@@ -40,7 +50,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     private lateinit var player: ExoPlayer
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
+    private val finder = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
 
     private var shuffle = false
@@ -78,14 +89,14 @@ class PlaybackService : MediaSessionService() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
-        session = MediaSession.Builder(this, player).setSessionActivity(open).build()
+        session = MediaLibrarySession.Builder(this, player, requests).setSessionActivity(open).build()
 
         stats = Store.readJson(Store.STATS) ?: JSONObject()
         restoreQueue()
         instance = this
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
@@ -93,6 +104,7 @@ class PlaybackService : MediaSessionService() {
         instance = null
         session?.release()
         session = null
+        finder.shutdown()
         player.release()
         super.onDestroy()
     }
@@ -207,6 +219,147 @@ class PlaybackService : MediaSessionService() {
         player.pauseAtEndOfMediaItems = sleepAtEnd
         player.volume = 1f
         sendState()
+    }
+
+    // ---- Requests by voice, and from other media controllers ----
+
+    /** A request that arrived by opening the app. */
+    fun playFromVoice(query: String, extras: Bundle?) {
+        val found = lookUp(query, extras)
+        found.addListener({
+            val items = try { found.get() } catch (e: Exception) { return@addListener } // already explained
+            player.setMediaItems(items.mediaItems, items.startIndex, items.startPositionMs)
+            player.prepare()
+            player.play()
+        }, { handler.post(it) })
+    }
+
+    /** Finishes on the main thread, with the queue to play. */
+    private fun lookUp(query: String, extras: Bundle?): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        val answer = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+        val playlist = extras?.getString(MediaStore.EXTRA_MEDIA_PLAYLIST)
+        // "Play music on Crate": carry on with whatever was playing.
+        if (query.isBlank() && playlist.isNullOrBlank() && player.mediaItemCount > 0) {
+            val queue = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+            answer.set(MediaSession.MediaItemsWithStartPosition(queue, player.currentMediaItemIndex, player.currentPosition))
+            return answer
+        }
+        finder.execute {
+            val result = try {
+                val index = readIndex()
+                if (query.isBlank() && playlist.isNullOrBlank()) VoiceSearch.Result("all songs", index.first, true)
+                else VoiceSearch(index.first, index.second).find(query, playlist)
+            } catch (e: Exception) { null }
+            handler.post {
+                if (result == null || result.songs.isEmpty()) {
+                    say("Couldn't find \"${playlist?.ifBlank { null } ?: query}\"")
+                    answer.setException(IllegalArgumentException("No match"))
+                } else {
+                    say("Playing ${result.name}")
+                    answer.set(queueOf(result.songs, result.shuffle))
+                }
+            }
+        }
+        return answer
+    }
+
+    private fun queueOf(songs: List<VoiceSearch.Song>, shuffled: Boolean): MediaSession.MediaItemsWithStartPosition {
+        original = songs.map { it.id }
+        shuffle = shuffled
+        errorsInARow = 0
+        val order = if (shuffled) songs.shuffled() else songs
+        return MediaSession.MediaItemsWithStartPosition(order.map { toItem(it.id, it.title, it.artist, it.album) }, 0, 0L)
+    }
+
+    private fun say(text: String) = emit("toast", JSONObject().put("text", text).toString())
+
+    /** The song and playlist names the screens last saved. */
+    private fun readIndex(): Pair<List<VoiceSearch.Song>, List<VoiceSearch.Playlist>> {
+        val saved = Store.readJson(Store.VOICE) ?: return Pair(emptyList(), emptyList())
+        val songs = saved.optJSONArray("songs") ?: JSONArray()
+        val lists = saved.optJSONArray("playlists") ?: JSONArray()
+        return Pair(
+            (0 until songs.length()).mapNotNull { songs.optJSONArray(it) }
+                .map { VoiceSearch.Song(it.optLong(0), it.optString(1), it.optString(2), it.optString(3)) },
+            (0 until lists.length()).mapNotNull { lists.optJSONObject(it) }.map { list ->
+                val ids = list.optJSONArray("ids") ?: JSONArray()
+                VoiceSearch.Playlist(list.optString("name"), (0 until ids.length()).map { ids.optLong(it) })
+            }
+        )
+    }
+
+    private fun playlistSongs(name: String): List<VoiceSearch.Song> {
+        val (songs, lists) = readIndex()
+        val byId = songs.associateBy { it.id }
+        return lists.firstOrNull { it.name == name }?.ids.orEmpty().mapNotNull { byId[it] }
+    }
+
+    private val requests = object : MediaLibrarySession.Callback {
+        private val root = "root"
+        private val listPrefix = "playlist:"
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession, controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val first = mediaItems.firstOrNull() ?: return Futures.immediateFailedFuture(IllegalArgumentException("Nothing asked for"))
+            if (first.mediaId.startsWith(listPrefix)) {
+                val songs = playlistSongs(first.mediaId.removePrefix(listPrefix))
+                return if (songs.isEmpty()) Futures.immediateFailedFuture(IllegalArgumentException("Empty playlist"))
+                else Futures.immediateFuture(queueOf(songs, false))
+            }
+            val query = first.requestMetadata.searchQuery
+            if (query != null || first.mediaId.toLongOrNull() == null) return lookUp(query ?: "", first.requestMetadata.extras)
+            val items = known(mediaItems)
+            if (items.isEmpty()) return Futures.immediateFailedFuture(IllegalArgumentException("Unknown songs"))
+            original = items.map { idOf(it) }
+            shuffle = false
+            val start = if (startIndex in items.indices) startIndex else 0
+            return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(items, start, startPositionMs))
+        }
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>
+        ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(known(mediaItems).toMutableList())
+
+        /** Other apps may only ask for songs by number; they can't hand us an address to open. */
+        private fun known(items: List<MediaItem>): List<MediaItem> {
+            val byId = readIndex().first.associateBy { it.id }
+            return items.mapNotNull { byId[idOf(it)] }.map { toItem(it.id, it.title, it.artist, it.album) }
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(folder(root, "Playlists", MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS, false), params))
+
+        override fun onGetItem(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            val item = if (mediaId.startsWith(listPrefix)) playlistItem(mediaId.removePrefix(listPrefix))
+            else readIndex().first.firstOrNull { it.id.toString() == mediaId }?.let { toItem(it.id, it.title, it.artist, it.album) }
+            return Futures.immediateFuture(if (item == null) LibraryResult.ofError(SessionError.ERROR_BAD_VALUE) else LibraryResult.ofItem(item, null))
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo,
+            parentId: String, page: Int, pageSize: Int, params: LibraryParams?
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val all = when {
+                parentId == root -> readIndex().second.filter { it.ids.isNotEmpty() }.map { playlistItem(it.name) }
+                parentId.startsWith(listPrefix) -> playlistSongs(parentId.removePrefix(listPrefix)).map { toItem(it.id, it.title, it.artist, it.album) }
+                else -> return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
+            }
+            val from = (page.toLong() * pageSize).coerceAtMost(all.size.toLong()).toInt()
+            return Futures.immediateFuture(LibraryResult.ofItemList(all.drop(from).take(pageSize), params))
+        }
+
+        private fun playlistItem(name: String) = folder(listPrefix + name, name, MediaMetadata.MEDIA_TYPE_PLAYLIST, true)
+
+        private fun folder(id: String, title: String, type: Int, playable: Boolean): MediaItem =
+            MediaItem.Builder().setMediaId(id).setMediaMetadata(
+                MediaMetadata.Builder().setTitle(title).setMediaType(type).setIsBrowsable(true).setIsPlayable(playable).build()
+            ).build()
     }
 
     // ---- Player events ----
@@ -347,17 +500,21 @@ class PlaybackService : MediaSessionService() {
 
     private fun toItems(songs: JSONArray): List<MediaItem> = (0 until songs.length()).mapNotNull { i ->
         val s = songs.optJSONObject(i) ?: return@mapNotNull null
-        val id = s.optLong("id")
+        toItem(s.optLong("id"), s.optString("title"), s.optString("artist"), s.optString("album"))
+    }
+
+    private fun toItem(id: Long, title: String, artist: String, album: String): MediaItem =
         MediaItem.Builder()
             .setMediaId(id.toString())
             .setUri(MusicLibrary.uri(id))
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(s.optString("title"))
-                    .setArtist(s.optString("artist"))
-                    .setAlbumTitle(s.optString("album"))
+                    .setTitle(title)
+                    .setArtist(artist)
+                    .setAlbumTitle(album)
+                    .setIsBrowsable(false)
+                    .setIsPlayable(true)
                     .build()
             )
             .build()
-    }
 }

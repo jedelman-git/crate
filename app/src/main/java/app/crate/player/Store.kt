@@ -15,6 +15,7 @@ object Store {
     const val STATS = "stats.json"     // play counts (owned by PlaybackService)
     const val QUEUE = "queue.json"     // what was playing (owned by PlaybackService)
     const val POSITION = "position.json" // where in the queue; small, written every few seconds
+    const val VOICE = "voice.json"     // names and playlists for voice requests (written by the screens)
     const val PROBLEM = "problem.txt"  // last crash, offered to the user as a fix request
 
     private val writer = Executors.newSingleThreadExecutor()

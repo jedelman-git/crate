@@ -132,3 +132,10 @@ test('playlists sort by name without losing the saved order', () => {
   assert.equal(u.playlists[0].sort, 'title');
   assert.equal(u.settings.listSort, 'name');
 });
+
+test('voice index carries names and playlist order', () => {
+  const songs = L.buildSongs([raw(1), raw(2)], user());
+  const v = L.voiceIndex(songs, [{ name: 'Gym', songs: [songs[1], songs[0]] }]);
+  assert.deepEqual(v.songs[0], [1, 'T1', 'A', 'Al']);
+  assert.deepEqual(v.playlists, [{ name: 'Gym', ids: [2, 1] }]);
+});

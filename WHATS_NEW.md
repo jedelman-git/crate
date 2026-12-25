@@ -1,5 +1,5 @@
-Sorting for playlists.
+Ask Google to play your playlists.
 
-- Your playlists are now in alphabetical order
-- New sort button at the top of Playlists: A to Z, Z to A, most songs first, or the order they were added
-- Inside a playlist: three-dot menu > Sort songs, by title or artist. The original order is kept, so you can switch back
+- Try: "Hey Google, play Gym playlist on Crate", using one of your own playlist names
+- Also works with artists, albums and songs, and "shuffle ..." to mix them up
+- Google decides which apps its assistant talks to, so this depends on your phone
