@@ -1,5 +1,6 @@
-Ask Google to play your playlists.
+Start a playlist by voice, even with Gemini.
 
-- Try: "Hey Google, play Gym playlist on Crate", using one of your own playlist names
-- Also works with artists, albums and songs, and "shuffle ..." to mix them up
-- Google decides which apps its assistant talks to, so this depends on your phone
+- New "Crate Voice" icon next to your other apps. It listens as soon as it opens
+- Say "Hey Google, open Crate Voice", then the name of a playlist
+- You can also tap the icon yourself, or put it on your home screen
+- Artists, albums and songs work too

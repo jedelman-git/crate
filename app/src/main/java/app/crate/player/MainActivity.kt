@@ -149,9 +149,10 @@ class MainActivity : ComponentActivity() {
 
     private fun playFromVoice(intent: Intent?) {
         if (intent?.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
-        val query = intent.getStringExtra(SearchManager.QUERY) ?: ""
+        val heard = intent.getStringArrayListExtra(VoiceActivity.EXTRA_HEARD)
+            ?: arrayListOf(intent.getStringExtra(SearchManager.QUERY) ?: "")
         val extras = intent.extras
-        player { it.playFromVoice(query, extras) }
+        player { it.playFromVoice(heard, extras) }
     }
 
     override fun onStart() {

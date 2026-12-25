@@ -45,6 +45,13 @@ class VoiceSearch(private val songs: List<Song>, private val playlists: List<Pla
         return if (hits.isEmpty()) null else Result(hits.first().title, hits, shuffle)
     }
 
+    /** Speech recognition offers several guesses. A playlist in any of them beats a song in the first. */
+    fun findFirst(guesses: List<String>, playlist: String? = null): Result? {
+        val found = guesses.mapNotNull { find(it, playlist) }
+        val names = playlists.map { it.name }.toSet()
+        return found.firstOrNull { it.name in names } ?: found.firstOrNull()
+    }
+
     companion object {
         private val filler = setOf("the", "a", "an", "my", "playlist", "please", "some", "songs", "music")
         private val accents = Regex("\\p{Mn}+")

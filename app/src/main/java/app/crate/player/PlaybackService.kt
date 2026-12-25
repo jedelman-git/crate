@@ -224,8 +224,8 @@ class PlaybackService : MediaLibraryService() {
     // ---- Requests by voice, and from other media controllers ----
 
     /** A request that arrived by opening the app. */
-    fun playFromVoice(query: String, extras: Bundle?) {
-        val found = lookUp(query, extras)
+    fun playFromVoice(heard: List<String>, extras: Bundle?) {
+        val found = lookUp(heard, extras)
         found.addListener({
             val items = try { found.get() } catch (e: Exception) { return@addListener } // already explained
             player.setMediaItems(items.mediaItems, items.startIndex, items.startPositionMs)
@@ -234,10 +234,11 @@ class PlaybackService : MediaLibraryService() {
         }, { handler.post(it) })
     }
 
-    /** Finishes on the main thread, with the queue to play. */
-    private fun lookUp(query: String, extras: Bundle?): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+    /** Finishes on the main thread, with the queue to play. [heard] has the best guess first. */
+    private fun lookUp(heard: List<String>, extras: Bundle?): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
         val answer = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
-        val playlist = extras?.getString(MediaStore.EXTRA_MEDIA_PLAYLIST)
+        val query = heard.firstOrNull() ?: ""
+        @Suppress("DEPRECATION") val playlist = extras?.getString(MediaStore.EXTRA_MEDIA_PLAYLIST)
         // "Play music on Crate": carry on with whatever was playing.
         if (query.isBlank() && playlist.isNullOrBlank() && player.mediaItemCount > 0) {
             val queue = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
@@ -248,7 +249,7 @@ class PlaybackService : MediaLibraryService() {
             val result = try {
                 val index = readIndex()
                 if (query.isBlank() && playlist.isNullOrBlank()) VoiceSearch.Result("all songs", index.first, true)
-                else VoiceSearch(index.first, index.second).find(query, playlist)
+                else VoiceSearch(index.first, index.second).findFirst(heard, playlist)
             } catch (e: Exception) { null }
             handler.post {
                 if (result == null || result.songs.isEmpty()) {
@@ -309,7 +310,7 @@ class PlaybackService : MediaLibraryService() {
                 else Futures.immediateFuture(queueOf(songs, false))
             }
             val query = first.requestMetadata.searchQuery
-            if (query != null || first.mediaId.toLongOrNull() == null) return lookUp(query ?: "", first.requestMetadata.extras)
+            if (query != null || first.mediaId.toLongOrNull() == null) return lookUp(listOf(query ?: ""), first.requestMetadata.extras)
             val items = known(mediaItems)
             if (items.isEmpty()) return Futures.immediateFailedFuture(IllegalArgumentException("Unknown songs"))
             original = items.map { idOf(it) }

@@ -41,6 +41,13 @@ class VoiceSearchTest {
         assertTrue(r.shuffle)
     }
 
+    @Test fun usesEveryGuessAndPrefersPlaylists() {
+        assertEquals("Gym", search.findFirst(listOf("Jim", "gym"))!!.name)
+        assertEquals("Gym", search.findFirst(listOf("slow tide", "gym"))!!.name)
+        assertEquals("Slow Tide", search.findFirst(listOf("slow tide", "zzz"))!!.name)
+        assertNull(search.findFirst(listOf("zzz")))
+    }
+
     @Test fun findsArtistsAlbumsAndSongs() {
         assertEquals(listOf(2L, 3L), search.find("harbor trio")!!.songs.map { it.id })
         assertEquals("Paper Rivers", name("paper rivers"))

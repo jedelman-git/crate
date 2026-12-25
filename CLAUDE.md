@@ -29,6 +29,8 @@ Edits to other `.md` files alone do not trigger a build.
   - `VoiceSearch.kt` (tested): matches "play Gym on Crate" to a playlist, artist, album or song. Requests arrive
     through the `MEDIA_PLAY_FROM_SEARCH` intent (MainActivity) or the media session (PlaybackService), and search
     `voice.json`, which `shareNames()` in `app.js` keeps up to date.
+  - `VoiceActivity.kt`: the "Crate Voice" icon, which listens on opening. Needed because the owner's phone uses
+    Gemini, which refuses to play music in Crate ("I can't play music on the crate app").
   - `PlaylistFinder.kt`: reads other apps' playlists (Android's shared list, playlist files). Matching them to
     songs is `importLists()` in `logic.js`. Imported lists have `src`; set `mine = true` on any user edit.
   - `MusicLibrary.kt` (MediaStore scan, cover art), `Updater.kt` (GitHub releases), `Store.kt` (files), `QueueLogic.kt` (tested).
