@@ -286,14 +286,6 @@
     ];
   }
 
-  /* What a voice request can find. Written to the phone so it works while the screens are closed. */
-  function voiceIndex(songs, lists) {
-    return {
-      songs: songs.map(s => [s.id, s.title, s.artist, s.album]),
-      playlists: lists.map(l => ({ name: l.name, ids: l.songs.map(s => s.id) }))
-    };
-  }
-
   function moved(list, from, to) {
     const out = [...list];
     out.splice(to, 0, out.splice(from, 1)[0]);
@@ -329,6 +321,6 @@
     return lines.join('\n');
   }
 
-  const api = { cleanSong, fromFileName, buildSongs, sorts, group, search, normalizeUser, reconcile, readPlaylistFile, importLists, sortPlaylists, smartLists, voiceIndex, moved, time, total, count, letter, escapeHtml, requestText, folderOf };
+  const api = { cleanSong, fromFileName, buildSongs, sorts, group, search, normalizeUser, reconcile, readPlaylistFile, importLists, sortPlaylists, smartLists, moved, time, total, count, letter, escapeHtml, requestText, folderOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Logic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

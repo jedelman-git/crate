@@ -26,11 +26,6 @@ Edits to other `.md` files alone do not trigger a build.
 - `app/src/main/java/app/crate/player/`:
   - `MainActivity.kt`: shows the screens in a WebView and handles their requests in `handle()`.
   - `PlaybackService.kt`: owns the Media3 player, queue, sleep timer, play counts.
-  - `VoiceSearch.kt` (tested): matches "play Gym on Crate" to a playlist, artist, album or song. Requests arrive
-    through the `MEDIA_PLAY_FROM_SEARCH` intent (MainActivity) or the media session (PlaybackService), and search
-    `voice.json`, which `shareNames()` in `app.js` keeps up to date.
-  - `VoiceActivity.kt`: the "Crate Voice" icon, which listens on opening. Needed because the owner's phone uses
-    Gemini, which refuses to play music in Crate ("I can't play music on the crate app").
   - `PlaylistFinder.kt`: reads other apps' playlists (Android's shared list, playlist files). Matching them to
     songs is `importLists()` in `logic.js`. Imported lists have `src`; set `mine = true` on any user edit.
   - `MusicLibrary.kt` (MediaStore scan, cover art), `Updater.kt` (GitHub releases), `Store.kt` (files), `QueueLogic.kt` (tested).
@@ -39,6 +34,8 @@ Screens call `Native.call(name, json)`; Kotlin answers with `window.onNative(eve
 feature needs three edits: `handle()`, `app.js`, and `preview/fake-phone.js`.
 
 ## Never break these
+- One launcher icon only. Versions 1.0.4 and 1.0.5 had voice control with a second icon ("Crate Voice"). The owner
+  uninstalled that icon, which removed the whole app and its data. They don't want voice control; don't re-add it.
 - `applicationId` and the `SIGNING_KEY` secret. Change either and updates stop installing.
 - Playlists. `user.json` is read through `normalizeUser()`; anything new saved there must be added to it,
   with a default, or it is dropped. Old files and backups must still load.

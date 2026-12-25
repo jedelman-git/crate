@@ -1,6 +1,4 @@
-Start a playlist by voice, even with Gemini.
+Voice control removed.
 
-- New "Crate Voice" icon next to your other apps. It listens as soon as it opens
-- Say "Hey Google, open Crate Voice", then the name of a playlist
-- You can also tap the icon yourself, or put it on your home screen
-- Artists, albums and songs work too
+- The "Crate Voice" icon is gone, and Crate is back to a single icon
+- Everything else works as before, including your sorted playlists

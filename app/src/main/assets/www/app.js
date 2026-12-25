@@ -81,18 +81,6 @@
     if (!userLoaded) return; // never write over playlists we haven't read yet
     L.reconcile(user, raws);
     call('save', user);
-    shareNames();
-  }
-  /* Keep the names that "Hey Google" searches up to date, a moment after things settle. */
-  let namesTimer, namesSent = '';
-  function shareNames() {
-    clearTimeout(namesTimer);
-    namesTimer = setTimeout(() => {
-      if (!userLoaded || !allowed || !songs.length) return;
-      const own = user.playlists.map(p => ({ name: p.name, songs: songsOf(p) }));
-      const index = L.voiceIndex([...new Set([...songs, ...own.flatMap(l => l.songs)])], [...own, ...L.smartLists(songs, stats, user.favs)]), text = JSON.stringify(index);
-      if (text !== namesSent) { namesSent = text; call('voice', index); }
-    }, 1500);
   }
   let toastTimer;
   function toast(text) {
@@ -464,7 +452,7 @@
     // The queue may hold songs that are filtered out of the lists, so look up from everything.
     byId = new Map(songs.map(s => [s.id, s]));
     raws.forEach(r => { if (!byId.has(r.id)) byId.set(r.id, L.cleanSong(r, user.edits[r.id])); });
-    render(true); drawMini(); nowSong = 0; drawNow(); shareNames();
+    render(true); drawMini(); nowSong = 0; drawNow();
   }
 
   // ---------- Taps ----------
@@ -601,7 +589,7 @@
       if (d.from === 'files') search.asked = false;
     },
     blocked() { blocked = true; render(); },
-    stats(d) { stats = d; shareNames(); if (tab === 'playlists' && !stacks.playlists.length) render(true); },
+    stats(d) { stats = d; if (tab === 'playlists' && !stacks.playlists.length) render(true); },
     queue(d) { queue = d.ids; if (queueOpen) drawQueue(); },
     state(d) {
       const changed = d.id !== play.id, moved = d.index !== play.index;
